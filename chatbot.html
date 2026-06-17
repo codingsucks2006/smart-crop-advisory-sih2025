@@ -1,0 +1,1413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AgriVikas - Voice Chatbot</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌾</text></svg>" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    /* ---- Extra chatbot-specific styles ---- */
+    .chat-window { height: 600px; }
+
+    .mic-btn {
+      position: relative;
+      transition: all 0.2s ease;
+    }
+    .mic-btn.recording {
+      background: var(--red-600) !important;
+      color: white !important;
+      box-shadow: 0 0 0 0 rgba(220,38,38,0.6);
+      animation: mic-pulse 1.2s ease-out infinite !important;
+    }
+    @keyframes mic-pulse {
+      0%   { box-shadow: 0 0 0 0 rgba(220,38,38,0.6); }
+      70%  { box-shadow: 0 0 0 12px rgba(220,38,38,0); }
+      100% { box-shadow: 0 0 0 0 rgba(220,38,38,0); }
+    }
+
+    /* Interim transcript preview */
+    #interimBox {
+      font-size: 0.8rem;
+      color: var(--gray-400);
+      font-style: italic;
+      padding: 0 0.5rem;
+      min-height: 1.2em;
+      transition: all 0.2s;
+    }
+
+    /* Speaking indicator on bot message */
+    .speaking-wave {
+      display: inline-flex;
+      gap: 3px;
+      align-items: flex-end;
+      height: 16px;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .speaking-wave span {
+      display: block;
+      width: 3px;
+      border-radius: 2px;
+      background: var(--green-500);
+      animation: wave 0.8s ease-in-out infinite;
+    }
+    .speaking-wave span:nth-child(1) { height: 6px;  animation-delay: 0s; }
+    .speaking-wave span:nth-child(2) { height: 12px; animation-delay: 0.15s; }
+    .speaking-wave span:nth-child(3) { height: 8px;  animation-delay: 0.3s; }
+    .speaking-wave span:nth-child(4) { height: 14px; animation-delay: 0.1s; }
+    .speaking-wave span:nth-child(5) { height: 6px;  animation-delay: 0.25s; }
+    @keyframes wave {
+      0%, 100% { transform: scaleY(0.5); opacity: 0.6; }
+      50%       { transform: scaleY(1);   opacity: 1; }
+    }
+
+    /* API key banner — optional Gemini upgrade */
+    .api-key-banner {
+      background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+      border: 1px solid #86efac;
+      border-radius: var(--radius);
+      padding: 0.85rem 1rem;
+      margin-bottom: 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.85rem;
+      color: #14532d;
+    }
+    .api-key-banner input {
+      flex: 1;
+      padding: 0.4rem 0.75rem;
+      border: 1.5px solid #86efac;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      background: white;
+      outline: none;
+      font-family: monospace;
+    }
+    .api-key-banner input:focus { border-color: var(--green-500); }
+    .api-key-banner button {
+      padding: 0.4rem 0.85rem;
+      background: var(--green-600);
+      color: white;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .api-key-banner button:hover { background: var(--green-700); }
+    .api-key-banner .dismiss-btn {
+      background: transparent;
+      color: #14532d;
+      border: 1px solid #86efac;
+      padding: 0.3rem 0.6rem;
+      font-size: 0.75rem;
+    }
+    .api-key-banner .dismiss-btn:hover { background: #f0fdf4; }
+
+    /* AI mode badge */
+    .ai-mode-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.25rem 0.7rem;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+    .ai-mode-badge.free {
+      background: linear-gradient(135deg, #f0fdf4, #dcfce7);
+      color: var(--green-700);
+      border: 1px solid var(--green-300);
+    }
+    .ai-mode-badge.gemini {
+      background: linear-gradient(135deg, #eff6ff, #dbeafe);
+      color: #1d4ed8;
+      border: 1px solid #93c5fd;
+    }
+    .ai-mode-badge .dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: currentColor;
+      animation: pulse-dot 1.5s ease infinite;
+    }
+
+    /* Copy button on messages */
+    .msg-actions {
+      display: flex;
+      gap: 0.3rem;
+      margin-top: 0.3rem;
+      opacity: 0;
+      transition: opacity 0.2s;
+    }
+    .chat-msg:hover .msg-actions { opacity: 1; }
+    .msg-action-btn {
+      padding: 0.15rem 0.5rem;
+      font-size: 0.68rem;
+      color: var(--gray-400);
+      background: none;
+      border: 1px solid var(--gray-200);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .msg-action-btn:hover { color: var(--green-700); border-color: var(--green-400); }
+
+    /* Char counter */
+    #charCount { font-size: 0.72rem; color: var(--gray-400); padding: 0 0.4rem; }
+
+    /* TTS voice picker */
+    #voicePicker { font-size: 0.8rem; }
+
+    /* Status bar */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.35rem 0.75rem;
+      background: var(--gray-50);
+      border-top: 1px solid var(--gray-100);
+      font-size: 0.72rem;
+      color: var(--gray-500);
+    }
+    .status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--gray-300);
+    }
+    .status-dot.ready  { background: var(--green-500); }
+    .status-dot.busy   { background: var(--yellow-500); animation: pulse-dot 0.8s ease infinite; }
+    .status-dot.error  { background: var(--red-600); }
+
+    /* Message model tag */
+    .msg-model-tag {
+      font-size: 0.65rem;
+      color: var(--gray-400);
+      background: var(--gray-100);
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+      font-weight: 600;
+      margin-left: 0.4rem;
+    }
+    .msg-model-tag.gemini-tag {
+      color: #1d4ed8;
+      background: #eff6ff;
+    }
+    .msg-model-tag.free-tag {
+      color: var(--green-700);
+      background: #f0fdf4;
+    }
+
+    /* Clear chat */
+    #clearChatBtn {
+      width: 32px; height: 32px;
+      border-radius: 8px;
+      display: flex; align-items: center; justify-content: center;
+      background: none;
+      color: var(--gray-400);
+      border: none;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-size: 0.85rem;
+    }
+    #clearChatBtn:hover { background: var(--gray-100); color: var(--red-600); }
+
+    /* Language auto-detect badge */
+    .lang-detect-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.15rem 0.5rem;
+      background: #fef9c3;
+      border: 1px solid #fde047;
+      border-radius: 12px;
+      font-size: 0.7rem;
+      color: #713f12;
+      font-weight: 600;
+      animation: fadeIn 0.3s ease;
+    }
+
+    /* TTS progress bar */
+    .tts-progress {
+      height: 2px;
+      background: linear-gradient(90deg, var(--green-500), var(--green-300));
+      border-radius: 1px;
+      transition: width 0.3s ease;
+      width: 0%;
+    }
+
+    /* Voice selector enhanced */
+    .voice-quality-badge {
+      font-size: 0.65rem;
+      padding: 0.1rem 0.35rem;
+      border-radius: 4px;
+      font-weight: 700;
+    }
+    .voice-quality-badge.native { background: #dcfce7; color: #166534; }
+    .voice-quality-badge.fallback { background: #fef9c3; color: #713f12; }
+
+    /* Stop speaking btn */
+    .stop-speak-btn {
+      padding: 0.25rem 0.6rem;
+      background: #fee2e2;
+      color: #dc2626;
+      border: 1px solid #fca5a5;
+      border-radius: 8px;
+      font-size: 0.75rem;
+      cursor: pointer;
+      font-weight: 600;
+      display: none;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .stop-speak-btn.visible { display: inline-flex; }
+    .stop-speak-btn:hover { background: #fecaca; }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+  <!-- TOP NAV -->
+  <nav class="dash-navbar">
+    <div class="dash-nav-inner">
+      <div class="dash-nav-left">
+        <button class="sidebar-toggle" onclick="toggleSidebar()">
+          <i class="fas fa-bars" style="font-size:1.1rem;"></i>
+        </button>
+        <a href="index.html" class="nav-logo" style="font-size:1.1rem;">
+          <span class="logo-icon">🌾</span><span class="logo-text">AgriVikas</span>
+        </a>
+      </div>
+      <div class="dash-nav-right">
+        <div class="user-avatar" id="userAvatar">R</div>
+      </div>
+    </div>
+  </nav>
+
+  <div class="sidebar-overlay" id="sidebarOverlay" onclick="closeSidebar()"></div>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar open" id="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-user">
+        <div class="sidebar-avatar" id="sidebarAvatar">R</div>
+        <div class="sidebar-user-info">
+          <div class="sidebar-user-name" id="sidebarName">Rajesh Kumar</div>
+          <div class="sidebar-user-role">🌾 Farmer, Punjab</div>
+        </div>
+      </div>
+    </div>
+    <nav class="sidebar-nav">
+      <div class="sidebar-section">
+        <div class="sidebar-section-label">Main</div>
+        <a href="dashboard.html" class="sidebar-item"><i class="fas fa-th-large"></i> Dashboard</a>
+        <a href="disease.html"   class="sidebar-item"><i class="fas fa-microscope"></i> Disease Detection</a>
+        <a href="chatbot.html"   class="sidebar-item active"><i class="fas fa-microphone"></i> Voice Chatbot</a>
+        <a href="advisory.html"  class="sidebar-item"><i class="fas fa-seedling"></i> Crop Advisory</a>
+        <a href="irrigation.html" class="sidebar-item"><i class="fas fa-tint"></i> Irrigation Alerts</a>
+        <a href="schemes.html"   class="sidebar-item"><i class="fas fa-landmark"></i> Govt Schemes</a>
+      </div>
+      <div class="sidebar-section" style="margin-top:0.5rem;">
+        <div class="sidebar-section-label">Account</div>
+        <a href="profile.html" class="sidebar-item"><i class="fas fa-user-circle"></i> Farmer Profile</a>
+        <a href="index.html" class="sidebar-item" onclick="localStorage.removeItem('agrivikas_auth')">
+          <i class="fas fa-sign-out-alt"></i> Sign Out
+        </a>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main-content" id="mainContent">
+    <div class="content-area">
+
+      <div class="page-header">
+        <h1 class="page-title">🎙️ Voice Chatbot</h1>
+        <p class="page-subtitle">AI agricultural assistant — speak or type in English, हिंदी, or ਪੰਜਾਬੀ. Works instantly, no API key needed!</p>
+      </div>
+
+      <!-- OPTIONAL GEMINI UPGRADE BANNER -->
+      <form class="api-key-banner" id="apiKeyBanner" onsubmit="saveApiKey(); return false;">
+        <span style="font-size:1.2rem;">✨</span>
+        <div style="flex:1;">
+          <div style="font-weight:700; margin-bottom:0.2rem;">Upgrade to Google Gemini for more personalized answers</div>
+          <div style="font-size:0.77rem; opacity:0.8;">The chatbot works great without a key! Get a free Gemini key at <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:#14532d; text-decoration:underline; font-weight:700;">aistudio.google.com</a> for even smarter AI</div>
+        </div>
+        <input type="password" id="apiKeyInput" placeholder="AIza... (optional)" autocomplete="off" />
+        <button type="submit">Save Key</button>
+        <button type="button" class="dismiss-btn" onclick="dismissBanner()">✕</button>
+      </form>
+
+      <div class="chatbot-layout">
+        <!-- ===== CHAT WINDOW ===== -->
+        <div style="display:flex; flex-direction:column; gap:0;">
+
+          <div class="chat-window" style="border-radius:var(--radius-lg) var(--radius-lg) 0 0; border-bottom:none;">
+
+            <!-- Header -->
+            <div class="chat-header">
+              <div class="chat-bot-info">
+                <div class="chat-bot-avatar" id="botAvatarEl">🤖</div>
+                <div>
+                  <div class="chat-bot-name" style="display:flex; align-items:center; gap:0.5rem;">
+                    AgriVikas Assistant
+                    <span class="ai-mode-badge free" id="aiModeBadge">
+                      <span class="dot"></span>
+                      <span id="aiModeText">AI Ready</span>
+                    </span>
+                  </div>
+                  <div class="chat-bot-status" id="botStatus">
+                    <span class="online-dot"></span>
+                    <span id="botStatusText">Speaks English · हिंदी · ਪੰਜਾਬੀ</span>
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:0.5rem;">
+                <button class="stop-speak-btn" id="stopSpeakBtn" onclick="stopSpeaking()">
+                  <i class="fas fa-volume-mute"></i> Stop
+                </button>
+                <div class="lang-selector">
+                  <div class="lang-btn active" id="langBtn_en" onclick="setLang('en',this)">EN</div>
+                  <div class="lang-btn"        id="langBtn_hi" onclick="setLang('hi',this)">HI</div>
+                  <div class="lang-btn"        id="langBtn_pa" onclick="setLang('pa',this)">PA</div>
+                </div>
+                <button id="clearChatBtn" title="Clear conversation" onclick="clearChat()">
+                  <i class="fas fa-trash-alt"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Messages -->
+            <div class="chat-messages" id="chatMessages"></div>
+
+            <!-- Quick chips -->
+            <div class="quick-actions-chat" id="quickChips"></div>
+
+            <!-- Interim transcript preview -->
+            <div style="padding:0 0.75rem; min-height:1.5rem;">
+              <div id="interimBox"></div>
+            </div>
+
+            <!-- Input row -->
+            <div class="chat-input-area">
+              <button class="mic-btn" id="micBtn" onclick="toggleVoice()" title="Click to speak">
+                <i class="fas fa-microphone" id="micIcon"></i>
+              </button>
+              <input type="text" class="chat-input" id="chatInput"
+                     placeholder="Type your message or use the mic..."
+                     onkeydown="handleKey(event)"
+                     oninput="updateCharCount(); autoDetectLang(this.value)" maxlength="500" />
+              <span id="charCount"></span>
+              <button class="send-btn" id="sendBtn" onclick="sendMessage()" title="Send">
+                <i class="fas fa-paper-plane"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Status bar -->
+          <div class="status-bar" style="border-radius:0 0 var(--radius-lg) var(--radius-lg); border:1px solid var(--gray-200);">
+            <div class="status-dot ready" id="statusDot"></div>
+            <span id="statusText">Ready</span>
+            <div style="margin-left:auto; display:flex; align-items:center; gap:0.5rem;">
+              <span id="ttsProgressWrap" style="display:none; align-items:center; gap:0.4rem;">
+                <i class="fas fa-volume-up" style="color:var(--green-500); font-size:0.7rem;"></i>
+                <div style="width:60px; background:var(--gray-200); border-radius:2px; height:3px; overflow:hidden;">
+                  <div class="tts-progress" id="ttsProgress"></div>
+                </div>
+              </span>
+              <span id="aiEngineLabel" style="opacity:0.6; font-size:0.7rem;">Free AI</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== RIGHT SIDEBAR ===== -->
+        <div class="chatbot-sidebar">
+
+          <!-- Settings -->
+          <div class="chatbot-settings-card">
+            <h4>⚙️ Settings</h4>
+
+            <div class="form-group" style="margin-bottom:0.75rem;">
+              <label class="form-label" style="font-size:0.8rem;">Response Language</label>
+              <select class="form-select" id="langSelect" onchange="setLangFromSelect(this.value)" style="font-size:0.85rem;">
+                <option value="en">🇬🇧 English</option>
+                <option value="hi">🇮🇳 हिंदी (Hindi)</option>
+                <option value="pa">🇮🇳 ਪੰਜਾਬੀ (Punjabi)</option>
+              </select>
+            </div>
+
+            <!-- Auto Language Detection toggle -->
+            <div class="form-group" style="margin-bottom:0.75rem;">
+              <div style="display:flex; align-items:center; gap:0.5rem;">
+                <input type="checkbox" id="autoDetect" checked
+                       style="accent-color:var(--green-600); width:16px; height:16px; cursor:pointer;">
+                <label for="autoDetect" style="font-size:0.83rem; cursor:pointer; color:var(--gray-700);">
+                  🔍 Auto-detect language
+                </label>
+              </div>
+              <div style="font-size:0.73rem; color:var(--gray-400); margin-top:0.2rem; padding-left:1.5rem;">Detects Hindi/Punjabi script automatically</div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:0.75rem;">
+              <label class="form-label" style="font-size:0.8rem;">🔊 Voice Output (TTS)</label>
+              <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.4rem;">
+                <input type="checkbox" id="voiceOutput" checked
+                       style="accent-color:var(--green-600); width:16px; height:16px; cursor:pointer;">
+                <label for="voiceOutput" style="font-size:0.85rem; cursor:pointer; color:var(--gray-700);">
+                  Read responses aloud
+                </label>
+              </div>
+              <select class="form-select" id="voicePicker" style="font-size:0.8rem;"></select>
+              <div id="voiceQualityNote" style="font-size:0.71rem; color:var(--gray-400); margin-top:0.3rem;"></div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:0.75rem;">
+              <label class="form-label" style="font-size:0.8rem;">Speech Rate</label>
+              <div style="display:flex; align-items:center; gap:0.5rem;">
+                <input type="range" id="rateSlider" min="0.5" max="1.5" step="0.1" value="0.85"
+                       style="flex:1; accent-color:var(--green-600);">
+                <span id="rateVal" style="font-size:0.8rem; font-weight:700; color:var(--green-700); min-width:28px;">0.9x</span>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" style="font-size:0.8rem;">Farm Context</label>
+              <select class="form-select" id="farmContext" style="font-size:0.85rem;">
+                <option value="Punjab, loamy soil, 12 acres, Wheat and Rice crops">Punjab • Wheat & Rice</option>
+                <option value="Haryana, sandy loam soil, 8 acres, Wheat crop">Haryana • Wheat</option>
+                <option value="Uttar Pradesh, clay soil, 5 acres, Sugarcane crop">UP • Sugarcane</option>
+                <option value="Maharashtra, black soil, 15 acres, Cotton and Soybean crops">Maharashtra • Cotton</option>
+                <option value="Karnataka, red soil, 6 acres, Ragi and Jowar crops">Karnataka • Ragi</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- AI Engine Status -->
+          <div style="background:white; border:1px solid var(--gray-200); border-radius:var(--radius); padding:1.25rem;">
+            <h4 style="font-weight:700; font-size:0.9rem; color:var(--gray-800); margin-bottom:0.75rem;">🤖 AI Engine</h4>
+            <div id="aiEngineStatus" style="font-size:0.82rem; color:var(--gray-600); line-height:1.6;">
+              <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.5rem;">
+                <span style="width:8px; height:8px; border-radius:50%; background:var(--green-500); display:inline-block;"></span>
+                <strong>Free AI Active</strong>
+              </div>
+              <div style="color:var(--gray-500); font-size:0.77rem;">Powered by Pollinations AI — no API key needed. Add Gemini key above for even smarter answers.</div>
+            </div>
+          </div>
+
+          <!-- Conversation History -->
+          <div class="history-card">
+            <h4>💬 This Session</h4>
+            <div id="sessionSummary" style="font-size:0.8rem; color:var(--gray-500);">No messages yet.</div>
+          </div>
+
+          <!-- Detected Intents -->
+          <div style="background:white; border:1px solid var(--gray-200); border-radius:var(--radius); padding:1.25rem;">
+            <h4 style="font-weight:700; font-size:0.9rem; color:var(--gray-800); margin-bottom:0.75rem;">🎯 Last Detected Intent</h4>
+            <div style="display:flex; flex-wrap:wrap; gap:0.4rem;" id="intentTags">
+              <span class="badge badge-blue">—</span>
+            </div>
+            <div style="margin-top:0.75rem;">
+              <div style="font-size:0.75rem; color:var(--gray-400); font-weight:600; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:0.4rem;">Voice Input</div>
+              <div id="speechSupportStatus" style="font-size:0.8rem; color:var(--gray-600);"></div>
+            </div>
+            <div style="margin-top:0.75rem;">
+              <div style="font-size:0.75rem; color:var(--gray-400); font-weight:600; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:0.4rem;">Voice Output (TTS)</div>
+              <div id="ttsSupportStatus" style="font-size:0.8rem; color:var(--gray-600);"></div>
+            </div>
+          </div>
+
+          <!-- Quick References -->
+          <div style="background:white; border:1px solid var(--gray-200); border-radius:var(--radius); padding:1.25rem;">
+            <h4 style="font-weight:700; font-size:0.9rem; color:var(--gray-800); margin-bottom:0.75rem;">📚 Sample Questions</h4>
+            <div style="font-size:0.8rem; color:var(--gray-500);">
+              <div id="sampleQList"></div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="js/main.js"></script>
+  <script>
+  /* ====================================================
+     AgriVikas Chatbot  — Voice-first, fully fixed
+     ── STT  : Web Speech API  (SpeechRecognition)
+     ── TTS  : Web Speech API  (SpeechSynthesisUtterance)
+     ── AI-1 : Pollinations AI (free, no key needed)
+     ── AI-2 : Google Gemini   (optional upgrade)
+     Languages: English · हिंदी · ਪੰਜਾਬੀ
+     ==================================================== */
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 1 — CONSTANTS & CONFIG
+     ───────────────────────────────────────────────────── */
+  const GEMINI_MODEL        = 'gemini-2.0-flash';
+  const GEMINI_ENDPOINT     = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+  const POLLINATIONS_URL    = 'https://text.pollinations.ai/';
+
+  // Preferred TTS locale order per language
+  const TTS_LANG_PRIORITY = {
+    en: ['en-IN', 'en-GB', 'en-US', 'en-AU'],
+    hi: ['hi-IN', 'hi'],
+    pa: ['pa-IN', 'pa-PK', 'pa-Guru-IN', 'pa']
+  };
+
+  // STT locale per language
+  const STT_LANG_MAP = { en: 'en-IN', hi: 'hi-IN', pa: 'pa-IN' };
+
+  const LANG_NAME   = { en: 'English', hi: 'Hindi',   pa: 'Punjabi'  };
+  const LANG_NATIVE = { en: 'English', hi: 'हिंदी',  pa: 'ਪੰਜਾਬੀ' };
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 2 — MUTABLE STATE
+     ───────────────────────────────────────────────────── */
+  let currentLang         = 'en';
+  let isRecording         = false;   // mic is open
+  let isBotSpeaking       = false;   // TTS is playing
+  let recognitionObj      = null;    // active SpeechRecognition instance
+  let allVoices           = [];      // cached from speechSynthesis.getVoices()
+  let speakTimerInterval  = null;    // progress-bar animation timer
+  let finalTranscript     = '';      // accumulated final transcript per session
+  let autoSendPending     = false;   // prevents double-send from onend
+  let messageCount        = 0;
+  let conversationHistory = [];      // Gemini multi-turn [{role, parts}]
+  let pollinationsHistory = [];      // Pollinations multi-turn [{role, content}]
+
+  const synth = window.speechSynthesis;
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 3 — QUICK-CHIPS & SAMPLE QUESTIONS
+     ───────────────────────────────────────────────────── */
+  const QUICK_CHIPS = {
+    en: [
+      { icon:'🌱', label:'Crop advice',     msg:'What crops should I grow this Rabi season in Punjab?' },
+      { icon:'💧', label:'Irrigation',      msg:'Should I irrigate my wheat field today?' },
+      { icon:'🔬', label:'Disease help',    msg:'How do I treat leaf blight on my wheat crop?' },
+      { icon:'🏛️', label:'Govt Schemes',   msg:'What government schemes am I eligible for?' },
+      { icon:'🌤️', label:'Weather advice', msg:'How will the upcoming rain affect my crops?' },
+      { icon:'🌾', label:'Crop rotation',   msg:'What crop should I plant after harvesting wheat?' },
+    ],
+    hi: [
+      { icon:'🌱', label:'फसल सलाह',       msg:'इस रबी मौसम में मुझे कौन सी फसल उगानी चाहिए?' },
+      { icon:'💧', label:'सिंचाई',         msg:'क्या मुझे आज अपने गेहूं के खेत में सिंचाई करनी चाहिए?' },
+      { icon:'🔬', label:'रोग उपचार',      msg:'गेहूं में पत्ती झुलसा रोग का इलाज कैसे करें?' },
+      { icon:'🏛️', label:'सरकारी योजना',  msg:'मैं किन सरकारी योजनाओं के लिए पात्र हूं?' },
+      { icon:'🌤️', label:'मौसम',          msg:'आने वाली बारिश मेरी फसलों को कैसे प्रभावित करेगी?' },
+      { icon:'🌾', label:'फसल चक्र',      msg:'गेहूं की कटाई के बाद कौन सी फसल लगाएं?' },
+    ],
+    pa: [
+      { icon:'🌱', label:'ਫਸਲ ਸਲਾਹ',      msg:'ਇਸ ਰਬੀ ਮੌਸਮ ਵਿੱਚ ਕਿਹੜੀ ਫਸਲ ਬੀਜਣੀ ਚਾਹੀਦੀ ਹੈ?' },
+      { icon:'💧', label:'ਸਿੰਚਾਈ',        msg:'ਕੀ ਮੈਨੂੰ ਅੱਜ ਕਣਕ ਦੇ ਖੇਤ ਵਿੱਚ ਸਿੰਚਾਈ ਕਰਨੀ ਚਾਹੀਦੀ ਹੈ?' },
+      { icon:'🔬', label:'ਰੋਗ ਇਲਾਜ',     msg:'ਕਣਕ ਵਿੱਚ ਪੱਤਾ ਝੁਲਸ ਦਾ ਇਲਾਜ ਕਿਵੇਂ ਕਰਨਾ ਹੈ?' },
+      { icon:'🏛️', label:'ਸਰਕਾਰੀ ਯੋਜਨਾ',msg:'ਮੈਂ ਕਿਹੜੀਆਂ ਸਰਕਾਰੀ ਯੋਜਨਾਵਾਂ ਲਈ ਯੋਗ ਹਾਂ?' },
+      { icon:'🌤️', label:'ਮੌਸਮ',         msg:'ਆਉਣ ਵਾਲੀ ਬਾਰਿਸ਼ ਮੇਰੀਆਂ ਫਸਲਾਂ ਨੂੰ ਕਿਵੇਂ ਪ੍ਰਭਾਵਿਤ ਕਰੇਗੀ?' },
+      { icon:'🌾', label:'ਫਸਲ ਚੱਕਰ',    msg:'ਕਣਕ ਵੱਢਣ ਤੋਂ ਬਾਅਦ ਕਿਹੜੀ ਫਸਲ ਲਾਉਣੀ ਚਾਹੀਦੀ ਹੈ?' },
+    ]
+  };
+
+  const SAMPLE_QS = {
+    en: ['What is the best fertilizer for wheat?','How to increase my farm yield?','What is PM-KISAN scheme?','When to sow mustard seeds?'],
+    hi: ['गेहूं के लिए सबसे अच्छी खाद कौन सी है?','फसल की पैदावार कैसे बढ़ाएं?','PM-KISAN योजना क्या है?','सरसों की बुवाई कब करें?'],
+    pa: ['ਕਣਕ ਲਈ ਕਿਹੜੀ ਖਾਦ ਵਧੀਆ ਹੈ?','ਫਸਲ ਦਾ ਝਾੜ ਕਿਵੇਂ ਵਧਾਈਏ?','PM-KISAN ਯੋਜਨਾ ਕੀ ਹੈ?','ਸਰ੍ਹੋਂ ਦੀ ਬਿਜਾਈ ਕਦੋਂ ਕਰੀਏ?']
+  };
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 4 — AI SYSTEM PROMPT
+     ───────────────────────────────────────────────────── */
+  function buildSystemPrompt(lang) {
+    const farm      = document.getElementById('farmContext')?.value || 'Punjab, loamy soil, 12 acres, Wheat and Rice';
+    const date      = new Date().toLocaleDateString('en-IN', { weekday:'long', year:'numeric', month:'long', day:'numeric' });
+    const langEn    = LANG_NAME[lang]   || 'English';
+    const langNativ = LANG_NATIVE[lang] || 'English';
+    return `You are AgriVikas Smart Assistant — an expert AI agricultural advisor for Indian farmers.
+TODAY: ${date}
+FARMER PROFILE: ${farm}
+RESPONSE LANGUAGE: You MUST respond ONLY in ${langEn} (${langNativ}). NEVER mix languages. Always reply in ${langEn}.
+EXPERTISE: Indian agriculture, Kharif & Rabi crops, pest/disease management, irrigation, govt schemes (PM-KISAN, PMFBY, PMKSY, KCC, SMAM, e-NAM, Soil Health Card), MSP/mandi prices, sustainable farming.
+RULES:
+1. Reply ONLY in ${langEn} — mandatory
+2. Concise: 3–6 sentences or bullet points
+3. Simple language a farmer understands
+4. Use emojis: 🌾💧🔬🌱🏛️🌤️
+5. Chemical treatments: warn to consult local Krishi Vigyan Kendra
+6. Govt schemes: say where to apply
+7. Lists: use bullet • symbol
+8. No medical advice — agricultural only
+9. Prices: give ranges, suggest local mandi`;
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 5 — API KEY (GEMINI UPGRADE)
+     ───────────────────────────────────────────────────── */
+  function getApiKey()  { return localStorage.getItem('agrivikas_gemini_key') || ''; }
+
+  function saveApiKey() {
+    const key = document.getElementById('apiKeyInput').value.trim();
+    if (!key.startsWith('AIza') || key.length < 20) {
+      showToast('Enter a valid Gemini key (starts with AIza…)', 'error'); return;
+    }
+    localStorage.setItem('agrivikas_gemini_key', key);
+    document.getElementById('apiKeyBanner').style.display = 'none';
+    setAIMode(true);
+    showToast('✅ Gemini key saved — AI upgraded!', 'success');
+  }
+
+  function dismissBanner() {
+    document.getElementById('apiKeyBanner').style.display = 'none';
+    localStorage.setItem('agrivikas_banner_dismissed', '1');
+  }
+
+  function setAIMode(isGemini) {
+    const badge  = document.getElementById('aiModeBadge');
+    const mtext  = document.getElementById('aiModeText');
+    const label  = document.getElementById('aiEngineLabel');
+    const status = document.getElementById('aiEngineStatus');
+    if (isGemini) {
+      badge.className   = 'ai-mode-badge gemini';
+      mtext.textContent = 'Gemini AI';
+      label.textContent = 'Gemini 2.0';
+      status.innerHTML  = `<div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem;"><span style="width:8px;height:8px;border-radius:50%;background:#3b82f6;display:inline-block;"></span><strong>Gemini AI Active</strong></div><div style="color:var(--gray-500);font-size:.77rem;">Google Gemini 2.0 Flash — personalised AI.</div>`;
+    } else {
+      badge.className   = 'ai-mode-badge free';
+      mtext.textContent = 'Free AI';
+      label.textContent = 'Free AI';
+      status.innerHTML  = `<div style="display:flex;align-items:center;gap:.5rem;margin-bottom:.4rem;"><span style="width:8px;height:8px;border-radius:50%;background:var(--green-500);display:inline-block;"></span><strong>Free AI Active</strong></div><div style="color:var(--gray-500);font-size:.77rem;">Pollinations AI — no key needed. Add Gemini key above for smarter answers.</div>`;
+    }
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 6 — AI CALLS
+     ───────────────────────────────────────────────────── */
+  async function callPollinations(userMsg) {
+    const messages = [
+      { role: 'system',    content: buildSystemPrompt(currentLang) },
+      ...pollinationsHistory.slice(-16),
+      { role: 'user',      content: userMsg }
+    ];
+    const resp = await fetch(POLLINATIONS_URL, {
+      method : 'POST',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'text/plain' },
+      body   : JSON.stringify({ model: 'openai', messages, seed: 42, private: true })
+    });
+    if (!resp.ok) throw new Error(`Pollinations error ${resp.status}`);
+    const text = (await resp.text()).trim();
+    if (!text) throw new Error('Empty Pollinations response');
+    pollinationsHistory.push({ role: 'user',      content: userMsg });
+    pollinationsHistory.push({ role: 'assistant', content: text });
+    if (pollinationsHistory.length > 20) pollinationsHistory = pollinationsHistory.slice(-20);
+    return text;
+  }
+
+  async function callGemini(userMsg) {
+    const key = getApiKey();
+    const body = {
+      system_instruction: { parts: [{ text: buildSystemPrompt(currentLang) }] },
+      contents: [...conversationHistory, { role: 'user', parts: [{ text: userMsg }] }],
+      generationConfig: { temperature: 0.7, maxOutputTokens: 700, topP: 0.9 },
+      safetySettings: [
+        { category: 'HARM_CATEGORY_HARASSMENT',        threshold: 'BLOCK_NONE' },
+        { category: 'HARM_CATEGORY_HATE_SPEECH',       threshold: 'BLOCK_NONE' },
+        { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
+        { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_LOW_AND_ABOVE' }
+      ]
+    };
+    const resp = await fetch(`${GEMINI_ENDPOINT}?key=${key}`, {
+      method : 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body   : JSON.stringify(body)
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      if (resp.status === 400 || resp.status === 401) {
+        localStorage.removeItem('agrivikas_gemini_key');
+        setAIMode(false);
+        document.getElementById('apiKeyBanner').style.display = 'flex';
+        throw new Error('Invalid Gemini key — reverted to Free AI');
+      }
+      throw new Error(`Gemini ${resp.status}: ${err?.error?.message || 'unknown'}`);
+    }
+    const data = await resp.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!text) throw new Error('Empty Gemini response');
+    conversationHistory.push({ role: 'user',  parts: [{ text: userMsg }] });
+    conversationHistory.push({ role: 'model', parts: [{ text }] });
+    if (conversationHistory.length > 20) conversationHistory = conversationHistory.slice(-20);
+    return text;
+  }
+
+  async function callAI(userMsg) {
+    if (getApiKey()) {
+      try   { return { text: await callGemini(userMsg), engine: 'gemini' }; }
+      catch (e) { showToast('Gemini error — using Free AI', 'info'); }
+    }
+    return { text: await callPollinations(userMsg), engine: 'free' };
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 7 — TTS (TEXT-TO-SPEECH)  ← fully fixed
+     ───────────────────────────────────────────────────── */
+
+  /**
+   * Pick the best SpeechSynthesis voice for a given lang code.
+   * Searches allVoices[] using TTS_LANG_PRIORITY order.
+   * Falls back to any English voice if nothing matches.
+   */
+  function pickVoice(lang) {
+    const priority = TTS_LANG_PRIORITY[lang] || TTS_LANG_PRIORITY.en;
+    // Exact locale match first
+    for (const locale of priority) {
+      const v = allVoices.find(v => v.lang === locale);
+      if (v) return v;
+    }
+    // Prefix match (e.g. 'hi' matches 'hi-IN')
+    for (const locale of priority) {
+      const prefix = locale.split('-')[0];
+      const v = allVoices.find(v => v.lang.startsWith(prefix));
+      if (v) return v;
+    }
+    // Absolute fallback — first English voice available
+    return allVoices.find(v => v.lang.startsWith('en')) || allVoices[0] || null;
+  }
+
+  /** Strip markdown / emoji / URLs so TTS reads cleanly */
+  function cleanForSpeech(raw) {
+    return raw
+      .replace(/\*\*(.*?)\*\*/g, '$1')
+      .replace(/\*(.*?)\*/g,     '$1')
+      .replace(/`(.*?)`/g,       '$1')
+      .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')   // all emoji
+      .replace(/https?:\/\/\S+/g, '')
+      .replace(/_/g, '')
+      .replace(/•/g, ',')
+      .replace(/\n+/g, '. ')
+      .replace(/\s{2,}/g, ' ')
+      .trim()
+      .slice(0, 750);
+  }
+
+  /**
+   * Main TTS entry point.
+   * FIX: Chrome requires speechSynthesis.speak() to be triggered inside
+   * a user-gesture call stack OR inside a short setTimeout to avoid
+   * the "interrupted" / silent-failure bug. We use a 50 ms delay.
+   */
+  function speakText(rawText) {
+    if (!document.getElementById('voiceOutput').checked) return;
+    if (!synth) return;
+
+    const clean = cleanForSpeech(rawText);
+    if (!clean) return;
+
+    // Always cancel any previous utterance first, then delay before speaking.
+    // The delay is the key fix for Chrome's auto-cancel bug.
+    synth.cancel();
+    isBotSpeaking = false;
+
+    setTimeout(() => {
+      const voice = pickVoice(currentLang);
+      const rate  = parseFloat(document.getElementById('rateSlider').value) || 0.9;
+
+      const utt     = new SpeechSynthesisUtterance(clean);
+      utt.voice     = voice;
+      utt.lang      = voice ? voice.lang : (TTS_LANG_PRIORITY[currentLang]?.[0] || 'en-IN');
+      utt.rate      = rate;
+      utt.pitch     = 1.0;
+      utt.volume    = 1.0;
+
+      // ── visual start ──────────────────────────────────
+      isBotSpeaking = true;
+      setStatus('busy', 'Speaking…');
+      showSpeakingUI(true);
+
+      utt.onstart = () => {
+        isBotSpeaking = true;
+        showSpeakingUI(true);
+      };
+
+      utt.onend = () => {
+        isBotSpeaking = false;
+        showSpeakingUI(false);
+        setStatus('ready', 'Ready');
+      };
+
+      utt.onerror = (ev) => {
+        // 'interrupted' is normal when we cancel — don't show error for it
+        if (ev.error !== 'interrupted' && ev.error !== 'canceled') {
+          console.warn('TTS error:', ev.error);
+        }
+        isBotSpeaking = false;
+        showSpeakingUI(false);
+        setStatus('ready', 'Ready');
+      };
+
+      synth.speak(utt);
+
+      // Chrome TTS watchdog: Chrome sometimes silently pauses synthesis.
+      // Resume it every 5 s while speaking.
+      clearInterval(speakTimerInterval);
+      let pct = 0;
+      speakTimerInterval = setInterval(() => {
+        if (!isBotSpeaking) { clearInterval(speakTimerInterval); return; }
+        if (synth.paused) synth.resume();           // Chrome watchdog
+        pct = Math.min(pct + 1.5, 95);
+        const bar = document.getElementById('ttsProgress');
+        if (bar) bar.style.width = pct + '%';
+      }, 200);
+    }, 50);   // ← 50 ms delay is the Chrome fix
+  }
+
+  function stopSpeaking() {
+    synth.cancel();
+    isBotSpeaking = false;
+    clearInterval(speakTimerInterval);
+    showSpeakingUI(false);
+    setStatus('ready', 'Ready');
+  }
+
+  function showSpeakingUI(on) {
+    const stopBtn  = document.getElementById('stopSpeakBtn');
+    const wrapEl   = document.getElementById('ttsProgressWrap');
+    const progress = document.getElementById('ttsProgress');
+    if (on) {
+      stopBtn?.classList.add('visible');
+      if (wrapEl)   wrapEl.style.display  = 'flex';
+      if (progress) progress.style.width  = '0%';
+    } else {
+      stopBtn?.classList.remove('visible');
+      if (wrapEl)   wrapEl.style.display  = 'none';
+      if (progress) progress.style.width  = '0%';
+      clearInterval(speakTimerInterval);
+    }
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 8 — VOICE PICKER (sidebar dropdown)
+     ───────────────────────────────────────────────────── */
+  function loadVoices() {
+    allVoices = synth.getVoices();
+    if (!allVoices.length) return;   // not ready yet
+
+    const picker   = document.getElementById('voicePicker');
+    const noteEl   = document.getElementById('voiceQualityNote');
+    const priority = TTS_LANG_PRIORITY[currentLang] || TTS_LANG_PRIORITY.en;
+
+    // Find voices matching the current language
+    let matched = allVoices.filter(v => priority.some(l => v.lang === l));
+    if (!matched.length) matched = allVoices.filter(v => priority.some(l => v.lang.startsWith(l.split('-')[0])));
+
+    const hasnative = matched.length > 0;
+    const listToShow = hasnative ? matched : allVoices.filter(v => v.lang.startsWith('en')).slice(0, 12);
+
+    picker.innerHTML = '';
+    listToShow.forEach((v, i) => {
+      const opt = document.createElement('option');
+      opt.value       = v.name;   // store by name, not index
+      opt.textContent = `${v.name} (${v.lang})`;
+      picker.appendChild(opt);
+    });
+
+    if (!hasnative && currentLang !== 'en') {
+      noteEl.innerHTML  = `⚠️ No native ${LANG_NATIVE[currentLang]} voice on this device. Text replies are in ${LANG_NATIVE[currentLang]}, speech uses English voice. For native speech, use Chrome on Android/Windows.`;
+      noteEl.style.color = '#b45309';
+    } else {
+      noteEl.innerHTML  = `✅ ${LANG_NATIVE[currentLang]} voice ready`;
+      noteEl.style.color = 'var(--green-700)';
+    }
+
+    // TTS support label in sidebar
+    const ttsEl = document.getElementById('ttsSupportStatus');
+    if (ttsEl) {
+      ttsEl.innerHTML = hasnative
+        ? `✅ ${LANG_NATIVE[currentLang]} TTS voice available`
+        : `⚠️ Text in ${LANG_NATIVE[currentLang]}, speech in English (no native voice on this device)`;
+    }
+  }
+
+  // voices load asynchronously — hook + retries
+  if (synth.onvoiceschanged !== undefined) synth.onvoiceschanged = loadVoices;
+  setTimeout(loadVoices, 200);
+  setTimeout(loadVoices, 800);
+  setTimeout(loadVoices, 2000);
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 9 — SPEECH RECOGNITION (STT)  ← fully fixed
+     ───────────────────────────────────────────────────── */
+
+  // Detect at runtime, not at parse time
+  function hasSpeechRecognition() {
+    return ('SpeechRecognition' in window || 'webkitSpeechRecognition' in window);
+  }
+
+  /** Single entry point for the mic button */
+  function toggleVoice() {
+    if (!hasSpeechRecognition()) {
+      showToast('Voice not supported — please use Chrome or Edge', 'error');
+      return;
+    }
+    // If bot is currently speaking, stop it (but don't start recording)
+    if (isBotSpeaking) {
+      stopSpeaking();
+      return;
+    }
+    // Toggle recording
+    if (isRecording) {
+      stopRecording(false);   // false = don't auto-send (user manually stopped)
+    } else {
+      startRecording();
+    }
+  }
+
+  function startRecording() {
+    // Stop any TTS before mic opens (avoids feedback / state confusion)
+    if (isBotSpeaking) {
+      synth.cancel();
+      isBotSpeaking = false;
+      showSpeakingUI(false);
+    }
+
+    const SR    = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const sr    = new SR();
+    recognitionObj = sr;
+
+    sr.lang             = STT_LANG_MAP[currentLang] || 'en-IN';
+    sr.continuous       = false;   // single utterance; cleaner state machine
+    sr.interimResults   = true;
+    sr.maxAlternatives  = 1;
+
+    finalTranscript  = '';
+    autoSendPending  = false;
+
+    // ── event handlers ──────────────────────────────────
+
+    sr.onstart = () => {
+      isRecording = true;
+      setMicUI(true);
+      setStatus('busy', 'Listening…');
+      document.getElementById('interimBox').textContent = '';
+      showToast(`🎙️ Listening in ${LANG_NATIVE[currentLang]} — speak now`, 'info');
+    };
+
+    sr.onresult = (e) => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) {
+          finalTranscript += t;
+        } else {
+          interim += t;
+        }
+      }
+      // Show live interim transcript
+      document.getElementById('interimBox').textContent =
+        interim || (finalTranscript ? `✔ "${finalTranscript}"` : '');
+    };
+
+    sr.onerror = (e) => {
+      // 'no-speech' is benign — just restart cleanly
+      const msgs = {
+        'no-speech'    : '🎙️ No speech detected. Tap mic and try again.',
+        'not-allowed'  : '🚫 Microphone blocked. Click the 🔒 in the browser address bar and allow mic access.',
+        'audio-capture': '🎤 No microphone found. Please connect one.',
+        'network'      : '🌐 Network error during speech recognition.',
+        'aborted'      : null   // silent — we triggered the abort
+      };
+      const msg = msgs[e.error];
+      if (msg) showToast(msg, e.error === 'not-allowed' ? 'error' : 'info');
+      autoSendPending = false;
+      stopRecording(false);
+    };
+
+    sr.onend = () => {
+      // onend always fires (after error too) — guard with flag
+      stopRecording(true);   // true = auto-send if we have text
+    };
+
+    // Request mic & start
+    try {
+      sr.start();
+    } catch (err) {
+      showToast('Could not start microphone: ' + err.message, 'error');
+      isRecording = false;
+      setMicUI(false);
+    }
+  }
+
+  /**
+   * @param {boolean} shouldAutoSend — true when called from onend (auto-submit)
+   *                                   false when user manually clicked stop or error
+   */
+  function stopRecording(shouldAutoSend) {
+    if (!isRecording && !recognitionObj) return;   // already stopped
+
+    isRecording = false;
+    setMicUI(false);
+    setStatus('ready', 'Ready');
+
+    // Safely abort the recognition instance
+    if (recognitionObj) {
+      try { recognitionObj.abort(); } catch (_) {}
+      recognitionObj = null;
+    }
+
+    const transcript = finalTranscript.trim();
+    document.getElementById('interimBox').textContent = '';
+
+    if (shouldAutoSend && transcript && !autoSendPending) {
+      autoSendPending = true;
+      // Put transcript into input and auto-detect language
+      document.getElementById('chatInput').value = transcript;
+      autoDetectLang(transcript);
+      // Small delay so the UI updates before the async send starts
+      setTimeout(() => {
+        autoSendPending = false;
+        sendMessage();
+      }, 250);
+    }
+
+    finalTranscript = '';
+  }
+
+  function setMicUI(listening) {
+    const btn  = document.getElementById('micBtn');
+    const icon = document.getElementById('micIcon');
+    if (listening) {
+      btn.classList.add('recording');
+      icon.className = 'fas fa-stop';
+      btn.title = 'Click to stop listening';
+    } else {
+      btn.classList.remove('recording');
+      icon.className = 'fas fa-microphone';
+      btn.title = 'Click to speak';
+    }
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 10 — LANGUAGE MANAGEMENT
+     ───────────────────────────────────────────────────── */
+  function detectInputLang(text) {
+    if (!text || text.length < 2) return null;
+    if (/[\u0A00-\u0A7F]/.test(text)) return 'pa';   // Gurmukhi
+    if (/[\u0900-\u097F]/.test(text)) return 'hi';   // Devanagari
+    return null;
+  }
+
+  function autoDetectLang(text) {
+    if (!document.getElementById('autoDetect').checked) return;
+    const detected = detectInputLang(text);
+    if (detected && detected !== currentLang) {
+      setLang(detected, document.getElementById('langBtn_' + detected));
+      showToast(`Language auto-detected: ${LANG_NATIVE[detected]}`, 'info');
+    }
+  }
+
+  function setLang(lang, btn) {
+    currentLang = lang;
+    document.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+    document.getElementById('langSelect').value = lang;
+    const placeholders = {
+      en: 'Type your question or use the mic…',
+      hi: 'अपना प्रश्न टाइप करें या माइक का उपयोग करें…',
+      pa: 'ਆਪਣਾ ਸਵਾਲ ਟਾਈਪ ਕਰੋ ਜਾਂ ਮਾਈਕ ਵਰਤੋ…'
+    };
+    document.getElementById('chatInput').placeholder = placeholders[lang] || placeholders.en;
+    renderQuickChips();
+    loadVoices();
+  }
+
+  function setLangFromSelect(lang) {
+    setLang(lang, document.getElementById('langBtn_' + lang));
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 11 — RENDER CHIPS / SAMPLES
+     ───────────────────────────────────────────────────── */
+  function renderQuickChips() {
+    const chips = QUICK_CHIPS[currentLang] || QUICK_CHIPS.en;
+    document.getElementById('quickChips').innerHTML = chips.map(c =>
+      `<span class="quick-chip" onclick="sendQuick(${JSON.stringify(c.msg)})">${c.icon} ${c.label}</span>`
+    ).join('');
+
+    const qs = SAMPLE_QS[currentLang] || SAMPLE_QS.en;
+    document.getElementById('sampleQList').innerHTML = qs.map(q =>
+      `<div onclick="sendQuick(${JSON.stringify(q)})"
+            style="padding:.3rem 0;border-bottom:1px solid var(--gray-100);cursor:pointer;transition:color .15s;"
+            onmouseover="this.style.color='var(--green-700)'"
+            onmouseout="this.style.color=''">${q}</div>`
+    ).join('');
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 12 — INTENT DETECTION
+     ───────────────────────────────────────────────────── */
+  function detectIntent(msg) {
+    const t = msg.toLowerCase();
+    if (/irrig|water|pani|sench|ਸਿੰਚਾਈ|ਪਾਣੀ|sinchai|सिंचाई|पानी/.test(t))                              return 'irrigation';
+    if (/disease|blight|rust|mildew|rog|bimari|ਰੋਗ|fungus|pest|kida|aphid|leaf|patta|रोग|बीमारी/.test(t)) return 'disease';
+    if (/crop|grow|plant|fasal|ਫਸਲ|kheti|sow|harvest|wheat|rice|mustard|potato|gehun|chawal|फसल|खेती/.test(t)) return 'crop';
+    if (/scheme|yojana|subsidy|sarkar|ਯੋਜਨਾ|kisan|pmkisan|pmfby|government|योजना|सरकार/.test(t))           return 'scheme';
+    if (/weather|rain|temp|mausam|ਮੌਸਮ|barish|baadal|dhup|fog|frost|heat|मौसम|बारिश/.test(t))             return 'weather';
+    return 'general';
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 13 — SEND MESSAGE
+     ───────────────────────────────────────────────────── */
+  async function sendMessage() {
+    const input  = document.getElementById('chatInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const msg    = input.value.trim();
+    if (!msg || sendBtn.disabled) return;
+
+    autoDetectLang(msg);
+    input.value = '';
+    updateCharCount();
+    addMessage(msg, 'user');
+
+    // Intent badge
+    const intent    = detectIntent(msg);
+    const intentMap = { irrigation:'💧 Irrigation', disease:'🔬 Disease', crop:'🌱 Crop', scheme:'🏛️ Schemes', weather:'🌤️ Weather', general:'💬 General' };
+    document.getElementById('intentTags').innerHTML = `<span class="badge badge-green">${intentMap[intent]}</span>`;
+
+    // Lock UI while waiting for AI
+    setStatus('busy', 'Thinking…');
+    sendBtn.disabled = true;
+    input.disabled   = true;
+
+    const typingId = addTyping();
+
+    try {
+      const { text: reply, engine } = await callAI(msg);
+      removeTyping(typingId);
+      addMessage(reply, 'bot', engine);
+      speakText(reply);          // ← speaks the bot reply aloud
+      updateSessionSummary();
+    } catch (err) {
+      removeTyping(typingId);
+      console.error('AI error:', err);
+      addMessage(`⚠️ ${err.message || 'Something went wrong — please try again.'}`, 'bot', 'error');
+      showToast(err.message || 'AI error — try again', 'error');
+    } finally {
+      sendBtn.disabled = false;
+      input.disabled   = false;
+      input.focus();
+      setStatus('ready', 'Ready');
+    }
+  }
+
+  function sendQuick(msg) {
+    document.getElementById('chatInput').value = msg;
+    sendMessage();
+  }
+
+  function handleKey(e) {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+  }
+
+  function updateCharCount() {
+    const len = document.getElementById('chatInput').value.length;
+    const el  = document.getElementById('charCount');
+    el.textContent = len > 400 ? `${len}/500` : '';
+    el.style.color  = len > 480 ? 'var(--red-600)' : 'var(--gray-400)';
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 14 — MESSAGE RENDERING
+     ───────────────────────────────────────────────────── */
+  let msgCounter = 0;
+
+  function renderMarkdown(text) {
+    return text
+      .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*(.*?)\*/g,     '<em>$1</em>')
+      .replace(/`(.*?)`/g,       '<code style="background:var(--gray-100);padding:1px 4px;border-radius:3px;font-family:monospace;font-size:.85em;">$1</code>')
+      .replace(/\n/g, '<br>');
+  }
+
+  function addMessage(text, sender, engine) {
+    const msgs = document.getElementById('chatMessages');
+    const div  = document.createElement('div');
+    const id   = 'msg_' + (++msgCounter);
+    div.className = `chat-msg ${sender}`;
+    div.id        = id;
+
+    const time = new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' });
+    const html = renderMarkdown(text);
+
+    if (sender === 'bot') {
+      const tagMap = {
+        gemini : `<span class="msg-model-tag gemini-tag">✦ Gemini</span>`,
+        free   : `<span class="msg-model-tag free-tag">⚡ Free AI</span>`,
+        error  : `<span class="msg-model-tag" style="color:#dc2626;background:#fee2e2;">⚠ Error</span>`
+      };
+      const tag = tagMap[engine] || '';
+      div.innerHTML = `
+        <div class="msg-avatar bot-avatar">🤖</div>
+        <div style="flex:1;min-width:0;">
+          <div class="msg-bubble bot-bubble">${html}</div>
+          <div style="display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;">
+            <div class="msg-time">${time}${tag}</div>
+            <div class="msg-actions">
+              <button class="msg-action-btn" onclick="copyMsg('${id}')">📋 Copy</button>
+              <button class="msg-action-btn" onclick="speakMsg('${id}')">🔊 Listen</button>
+            </div>
+          </div>
+        </div>`;
+    } else {
+      div.innerHTML = `
+        <div class="msg-avatar user-avatar-chat">👤</div>
+        <div>
+          <div class="msg-bubble user-bubble">${html}</div>
+          <div class="msg-time">${time}</div>
+        </div>`;
+    }
+
+    msgs.appendChild(div);
+    msgs.scrollTo({ top: msgs.scrollHeight, behavior: 'smooth' });
+    messageCount++;
+    return div;
+  }
+
+  function copyMsg(id) {
+    const text = document.getElementById(id)?.querySelector('.msg-bubble')?.innerText || '';
+    navigator.clipboard.writeText(text)
+      .then(() => showToast('Copied!', 'success'))
+      .catch(()  => showToast('Copy failed', 'error'));
+  }
+
+  function speakMsg(id) {
+    const text = document.getElementById(id)?.querySelector('.msg-bubble')?.innerText || '';
+    if (text) speakText(text);
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 15 — TYPING INDICATOR
+     ───────────────────────────────────────────────────── */
+  let typingCounter = 0;
+
+  function addTyping() {
+    const id   = 'typing_' + (++typingCounter);
+    const msgs = document.getElementById('chatMessages');
+    const div  = document.createElement('div');
+    div.className = 'chat-msg bot';
+    div.id        = id;
+    div.innerHTML = `
+      <div class="msg-avatar bot-avatar">🤖</div>
+      <div>
+        <div class="msg-bubble bot-bubble" style="display:flex;gap:5px;align-items:center;padding:.7rem 1rem;">
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--gray-400);animation:pulse-dot 1s ease infinite;display:inline-block;"></span>
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--gray-400);animation:pulse-dot 1s .2s ease infinite;display:inline-block;"></span>
+          <span style="width:8px;height:8px;border-radius:50%;background:var(--gray-400);animation:pulse-dot 1s .4s ease infinite;display:inline-block;"></span>
+          <span style="margin-left:6px;font-size:.75rem;color:var(--gray-400);">AI is thinking…</span>
+        </div>
+      </div>`;
+    msgs.appendChild(div);
+    msgs.scrollTop = msgs.scrollHeight;
+    return id;
+  }
+
+  function removeTyping(id) { document.getElementById(id)?.remove(); }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 16 — UI HELPERS
+     ───────────────────────────────────────────────────── */
+  function setStatus(state, text) {
+    const dot = document.getElementById('statusDot');
+    const txt = document.getElementById('statusText');
+    if (dot) dot.className  = `status-dot ${state}`;
+    if (txt) txt.textContent = text;
+  }
+
+  function updateSessionSummary() {
+    const count = Math.floor(messageCount / 2);
+    const el    = document.getElementById('sessionSummary');
+    if (el) el.textContent = `${count} exchange${count !== 1 ? 's' : ''} in this session`;
+  }
+
+  function clearChat() {
+    if (!confirm('Clear this conversation?')) return;
+    document.getElementById('chatMessages').innerHTML = '';
+    conversationHistory  = [];
+    pollinationsHistory  = [];
+    messageCount         = 0;
+    updateSessionSummary();
+    stopSpeaking();
+    showGreeting();
+    showToast('Conversation cleared', 'info');
+  }
+
+  // Rate slider label
+  document.getElementById('rateSlider').addEventListener('input', function () {
+    document.getElementById('rateVal').textContent = parseFloat(this.value).toFixed(1) + 'x';
+  });
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 17 — WELCOME GREETING
+     ───────────────────────────────────────────────────── */
+  function showGreeting() {
+    const g = {
+      en: `नमस्ते / ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ / Hello! 🌾\n\nI'm your **AgriVikas AI Assistant** — works instantly, no API key needed!\n\nI can help you with:\n🔬 **Disease detection** advice & treatment plans\n💧 **Irrigation scheduling** based on crop & weather\n🌱 **Crop advisory** — what to grow & when\n🏛️ **Government schemes** — eligibility & how to apply\n🌤️ **Weather-based** farming decisions\n💰 **Market prices & MSP** information\n\nSpeak in **English, हिंदी, or ਪੰਜਾਬੀ** — tap the 🎙️ mic or type below.`,
+      hi: `नमस्ते! 🌾\n\nमैं आपका **AgriVikas AI सहायक** हूं — बिना किसी key के तुरंत काम करता हूं!\n\nमैं मदद कर सकता हूं:\n🔬 **रोग पहचान** और उपचार\n💧 **सिंचाई समय-सारणी**\n🌱 **फसल सलाह**\n🏛️ **सरकारी योजनाएं**\n🌤️ **मौसम आधारित** खेती\n\n🎙️ माइक दबाएं और हिंदी में बोलें!`,
+      pa: `ਸਤਿ ਸ੍ਰੀ ਅਕਾਲ! 🌾\n\nਮੈਂ ਤੁਹਾਡਾ **AgriVikas AI ਸਹਾਇਕ** ਹਾਂ — ਕਿਸੇ key ਤੋਂ ਬਿਨਾਂ ਤੁਰੰਤ ਕੰਮ ਕਰਦਾ ਹਾਂ!\n\nਮੈਂ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ:\n🔬 **ਰੋਗ ਪਛਾਣ** ਅਤੇ ਇਲਾਜ\n💧 **ਸਿੰਚਾਈ ਸਮਾਂ-ਸਾਰਣੀ**\n🌱 **ਫਸਲ ਸਲਾਹ**\n🏛️ **ਸਰਕਾਰੀ ਯੋਜਨਾਵਾਂ**\n\n🎙️ ਮਾਈਕ ਦਬਾਓ ਅਤੇ ਪੰਜਾਬੀ ਵਿੱਚ ਬੋਲੋ!`
+    };
+    addMessage(g[currentLang] || g.en, 'bot', 'free');
+  }
+
+  /* ─────────────────────────────────────────────────────
+     SECTION 18 — INIT
+     ───────────────────────────────────────────────────── */
+  (function init() {
+    // API key
+    const key = getApiKey();
+    const banner = document.getElementById('apiKeyBanner');
+    if (key) {
+      banner.style.display = 'none';
+      setAIMode(true);
+    } else {
+      if (localStorage.getItem('agrivikas_banner_dismissed')) banner.style.display = 'none';
+      setAIMode(false);
+    }
+
+    // Check speech recognition availability and update sidebar label
+    const srSupported = hasSpeechRecognition();
+    const srEl = document.getElementById('speechSupportStatus');
+    if (srEl) {
+      srEl.innerHTML = srSupported
+        ? '✅ Voice input ready (Chrome / Edge)'
+        : '⚠️ Voice input not supported — please open this page in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong>.';
+    }
+    if (!srSupported) {
+      const micBtn = document.getElementById('micBtn');
+      if (micBtn) {
+        micBtn.style.opacity = '0.35';
+        micBtn.style.cursor  = 'not-allowed';
+        micBtn.title         = 'Use Chrome or Edge for voice input';
+      }
+    }
+
+    // Voices (async — retry)
+    setTimeout(loadVoices, 200);
+    setTimeout(loadVoices, 800);
+    setTimeout(loadVoices, 2000);
+
+    // Render UI
+    renderQuickChips();
+    showGreeting();
+  })();
+
+  </script>
+</body>
+</html>
